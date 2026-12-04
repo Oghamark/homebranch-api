@@ -1,9 +1,10 @@
-import { Controller, Get, Param, Res, StreamableFile, Inject, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Param, Res, Inject, NotFoundException } from '@nestjs/common';
 import { Response } from 'express';
 import { IStorageService, STORAGE_SERVICE_TOKEN } from '../storage/storage.interface';
 import { ConfigService } from '@nestjs/config';
 import { EnvironmentVariables } from 'src/common/types/env.interface';
 import { posix } from 'path';
+import { createStreamableFile } from 'src/common/utils/streamable-file';
 
 const PUBLIC_UPLOAD_PREFIXES = ['cover-images/', 'author-images/'];
 
@@ -28,7 +29,7 @@ export class UploadsController {
       'Content-Type': mimeType,
       'Content-Length': size,
     });
-    return new StreamableFile(stream);
+    return createStreamableFile(stream, res);
   }
 
   private normalizePublicKey(key: string | string[]): string {

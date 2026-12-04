@@ -23,6 +23,7 @@ import { basename } from 'path';
 import { getBookFormatExtension, getBookFormatMediaType } from 'src/modules/book/format/book-format';
 import { IStorageService, STORAGE_SERVICE_TOKEN } from 'src/modules/storage/storage.interface';
 import { StorageStreamResult } from 'src/modules/storage/storage.types';
+import { createStreamableFile } from 'src/common/utils/streamable-file';
 
 interface ByteRange {
   start: number;
@@ -164,7 +165,7 @@ export class BookPublicationController {
       return;
     }
 
-    return new StreamableFile(storageStreamResult.stream, {
+    return createStreamableFile(storageStreamResult.stream, response, {
       type: getBookFormatMediaType(format),
       length: req.headers.range ? undefined : storageStreamResult.size,
       disposition: `${query.inline === 'true' ? 'inline' : 'attachment'}; filename="${sanitizedTitle}${getBookFormatExtension(

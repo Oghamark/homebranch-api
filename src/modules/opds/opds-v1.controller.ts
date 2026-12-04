@@ -21,9 +21,9 @@ import { OpdsV1Builder } from 'src/modules/opds/opds-v1.builder';
 import { OPDS_MEDIA_TYPE } from 'src/modules/opds/opds-link.helper';
 import { Request, Response } from 'express';
 import { buildExternalBaseUrl } from 'src/common/utils/external-url';
+import { createStreamableFile } from 'src/common/utils/streamable-file';
 import { BookShelfService } from 'src/modules/book-shelf/book-shelf.service';
 import { IStorageService, STORAGE_SERVICE_TOKEN } from '../storage/storage.interface';
-import { Readable } from 'node:stream';
 
 const DEFAULT_LIMIT = 20;
 
@@ -159,7 +159,11 @@ export class OpdsV1Controller {
 
   @Get('download/:id')
   @UseGuards(OpdsBasicAuthGuard)
-  async downloadBook(@Req() request: Request, @Param('id') id: string): Promise<StreamableFile | void> {
+  async downloadBook(
+    @Req() request: Request,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile | void> {
     this.logger.log(`OPDS v1 download request received (book id: ${id})`);
     const { book, format, fileName } = await this.bookService.getDownload(id, undefined, ownerScope(request));
     const sanitizedTitle = book.title.replace(/[^\w\s-]/g, '').trim() || 'book';
@@ -167,12 +171,11 @@ export class OpdsV1Controller {
     const storageStreamResult = await this.storage.getFileStream(`books/${fileName}`);
     const stream = storageStreamResult.stream;
 
-    const fileStream = Readable.from(stream);
-    fileStream.on('error', (err) => {
+    stream.on('error', (err: Error) => {
       this.logger.error(`Error streaming book file: ${err.message}`);
     });
 
-    return new StreamableFile(fileStream, {
+    return createStreamableFile(stream, response, {
       type: getBookFormatMediaType(format),
       disposition: `attachment; filename="${sanitizedTitle}${getBookFormatExtension(format)}"`,
     });
