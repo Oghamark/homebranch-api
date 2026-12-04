@@ -26,6 +26,8 @@ import { Readable } from 'stream';
 import { createReadStream } from 'fs-extra';
 import { statSync } from 'node:fs';
 
+const STORAGE_READ_TIMEOUT_MS = 30_000;
+
 @Injectable()
 export class R2Storage implements IStorageService {
   private readonly logger = new Logger(R2Storage.name);
@@ -53,6 +55,10 @@ export class R2Storage implements IStorageService {
         credentials: {
           accessKeyId: r2AccessKeyId,
           secretAccessKey: r2SecretAccessKey,
+        },
+        requestHandler: {
+          connectionTimeout: 10_000,
+          throwOnRequestTimeout: true,
         },
       });
     } catch (error) {
@@ -113,7 +119,7 @@ export class R2Storage implements IStorageService {
       Key: key,
       ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}),
     });
-    const response = await this.s3.send(command);
+    const response = await this.s3.send(command, { requestTimeout: STORAGE_READ_TIMEOUT_MS });
 
     if (!response.Body) {
       throw new NotFoundException('File stream not found');
@@ -196,7 +202,7 @@ export class R2Storage implements IStorageService {
       Bucket: this.bucket,
       Key: key,
     });
-    const response = await this.s3.send(command);
+    const response = await this.s3.send(command, { requestTimeout: STORAGE_READ_TIMEOUT_MS });
 
     if (!response.Body) {
       throw new NotFoundException('File buffer not found');
@@ -215,7 +221,7 @@ export class R2Storage implements IStorageService {
         Bucket: this.bucket,
         Key: key,
       });
-      const response = await this.s3.send(command);
+      const response = await this.s3.send(command, { requestTimeout: STORAGE_READ_TIMEOUT_MS });
 
       if (!response.LastModified) {
         throw new NotFoundException('File stats not found');

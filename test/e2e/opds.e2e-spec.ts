@@ -10,6 +10,7 @@ import { OpdsV1Controller } from 'src/modules/opds/opds-v1.controller';
 import { OpdsV2Builder } from 'src/modules/opds/opds-v2.builder';
 import { OpdsV2Controller } from 'src/modules/opds/opds-v2.controller';
 import { STORAGE_SERVICE_TOKEN } from 'src/modules/storage/storage.interface';
+import { Readable } from 'node:stream';
 
 describe('OPDS controllers (e2e)', () => {
   let app: INestApplication<App>;
@@ -24,6 +25,10 @@ describe('OPDS controllers (e2e)', () => {
     getBookShelves: jest.fn(),
     getBookShelfById: jest.fn(),
     getBookShelfBooks: jest.fn(),
+  };
+
+  const mockStorage = {
+    getFileStream: jest.fn(),
   };
 
   const mockOpdsV1Builder = {
@@ -53,7 +58,7 @@ describe('OPDS controllers (e2e)', () => {
         { provide: BookShelfService, useValue: mockBookShelfService },
         { provide: OpdsV1Builder, useValue: mockOpdsV1Builder },
         { provide: OpdsV2Builder, useValue: mockOpdsV2Builder },
-        { provide: STORAGE_SERVICE_TOKEN, useValue: {} },
+        { provide: STORAGE_SERVICE_TOKEN, useValue: mockStorage },
       ],
     })
       .overrideGuard(OpdsBasicAuthGuard)
@@ -77,6 +82,25 @@ describe('OPDS controllers (e2e)', () => {
     expect(response.text).toBe('<books />');
     expect(mockBookService.getBooks).toHaveBeenCalledWith({ limit: 20, offset: 0 });
     expect(mockOpdsV1Builder.buildAllBooksFeed).toHaveBeenCalled();
+  });
+
+  test('streams v1 downloads with their original headers and contents', async () => {
+    mockBookService.getDownload.mockResolvedValueOnce({
+      book: { title: 'Download Book' },
+      format: 'EPUB',
+      fileName: 'download.epub',
+    });
+    mockStorage.getFileStream.mockResolvedValueOnce({
+      stream: Readable.from(Buffer.from('book contents')),
+      mimeType: 'application/epub+zip',
+      size: 13,
+    });
+
+    const response = await request(app.getHttpServer()).get('/opds/v1/download/book-1').expect(200);
+
+    expect(response.headers['content-type']).toBe('application/epub+zip');
+    expect(response.headers['content-disposition']).toBe('attachment; filename="Download Book.epub"');
+    expect(response.text).toBe('book contents');
   });
 
   test('serves v1 new arrivals feed from BookService', async () => {

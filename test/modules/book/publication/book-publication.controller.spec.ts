@@ -1,4 +1,5 @@
-import { Readable } from 'stream';
+import { PassThrough, Readable } from 'stream';
+import { EventEmitter } from 'node:events';
 import { NotFoundException } from '@nestjs/common';
 import { BookPublicationController } from 'src/modules/book/publication/book-publication.controller';
 import { BookFormatType } from 'src/modules/book/format/book-format-type.enum';
@@ -14,15 +15,18 @@ describe('BookPublicationController', () => {
     getFileStats: jest.fn(),
   };
   const user = { id: 'user-1', email: 'u@x.com', roles: ['USER'] };
-  const response = {
+  const response = Object.assign(new EventEmitter(), {
     status: jest.fn().mockReturnThis(),
     json: jest.fn(),
     setHeader: jest.fn(),
     end: jest.fn(),
-  };
+    destroyed: false,
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
+    response.removeAllListeners();
+    response.destroyed = false;
     bookService.assertAccess.mockResolvedValue(undefined);
   });
 
@@ -117,6 +121,49 @@ describe('BookPublicationController', () => {
     expect(response.status).toHaveBeenCalledWith(206);
     expect(response.setHeader).toHaveBeenCalledWith('Content-Range', 'bytes 2-5/10');
     expect(response.setHeader).toHaveBeenCalledWith('Content-Length', '4');
+  });
+
+  it.each([undefined, 'bytes=2-5'])('destroys abandoned downloads with range %s', async (range) => {
+    const stream = new PassThrough();
+    bookService.getDownload.mockResolvedValue({
+      book: { title: 'Audio Book' },
+      format: BookFormatType.MP3,
+      fileName: 'audio.mp3',
+    });
+    storage.getFileStats.mockResolvedValue({ size: 10, mtimeMs: 0 });
+    storage.getFileStream.mockResolvedValue({ stream, mimeType: 'audio/mpeg', size: 10 });
+    const controller = new BookPublicationController(
+      publicationService as never,
+      bookService as never,
+      storage as never,
+    );
+
+    await controller.downloadBook(user, 'book-1', {}, { headers: { range } } as never, response as never);
+    response.emit('close');
+
+    expect(stream.destroyed).toBe(true);
+  });
+
+  it('destroys a download if the client disconnected while storage was loading', async () => {
+    const stream = new PassThrough();
+    bookService.getDownload.mockResolvedValue({
+      book: { title: 'Storage Book' },
+      format: BookFormatType.EPUB,
+      fileName: 'book.epub',
+    });
+    storage.getFileStream.mockImplementation(() => {
+      response.destroyed = true;
+      return Promise.resolve({ stream, mimeType: 'application/epub+zip', size: 4 });
+    });
+    const controller = new BookPublicationController(
+      publicationService as never,
+      bookService as never,
+      storage as never,
+    );
+
+    await controller.downloadBook(user, 'book-1', {}, { headers: {} } as never, response as never);
+
+    expect(stream.destroyed).toBe(true);
   });
 
   it('streams the requested indexed MP3 audiobook track', async () => {
