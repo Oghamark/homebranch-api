@@ -1,6 +1,8 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 import { BookEntity } from 'src/modules/book/book.entity';
 import { PortableLocation } from '../book/publication/epub-location';
+import { BookFormatType } from '../book/format/book-format-type.enum';
+import { FormatPositions } from './format-position';
 
 @Entity()
 export class SavedPositionEntity {
@@ -18,6 +20,12 @@ export class SavedPositionEntity {
 
   @Column({ type: 'float', nullable: true, default: null })
   percentage: number | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  format?: BookFormatType | null;
+
+  @Column({ name: 'format_positions', type: 'jsonb', nullable: true })
+  formatPositions?: FormatPositions | null;
 
   @Column({ type: 'jsonb', nullable: true })
   location?: PortableLocation | null;
