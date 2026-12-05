@@ -37,6 +37,8 @@ export class SavedPositionController {
       position: dto.position,
       deviceName: dto.deviceName,
       percentage: dto.percentage,
+      ...(dto.format === undefined ? {} : { format: dto.format }),
+      ...(dto.audioDuration === undefined ? {} : { audioDuration: dto.audioDuration }),
       ...(dto.location === undefined ? {} : { location: dto.location }),
     });
   }

@@ -6,16 +6,19 @@ import { SavedPositionService } from 'src/modules/saved-position/saved-position.
 import { EpubLocationService } from 'src/modules/book/publication/epub-location.service';
 import { SavedPositionEntity } from 'src/modules/saved-position/saved-position.entity';
 import Mocked = jest.Mocked;
+import { BookFormatType } from 'src/modules/book/format/book-format-type.enum';
 
 describe('SavedPositionService.findByBookAndUser', () => {
   let service: SavedPositionService;
   let repository: Mocked<Repository<SavedPositionEntity>>;
+  let locations: { compatible: jest.Mock };
 
   beforeEach(async () => {
+    locations = { compatible: jest.fn() };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SavedPositionService,
-        { provide: EpubLocationService, useValue: { compatible: jest.fn() } },
+        { provide: EpubLocationService, useValue: locations },
         {
           provide: getRepositoryToken(SavedPositionEntity),
           useValue: {
@@ -51,5 +54,42 @@ describe('SavedPositionService.findByBookAndUser', () => {
     await expect(service.findByBookAndUser('non-existent-book', 'non-existent-user')).rejects.toThrow(
       'Saved position not found',
     );
+  });
+
+  test('invalidates stale EPUB chapter coordinates without losing its saved position', async () => {
+    const position: SavedPositionEntity = {
+      ...mockSavedPosition,
+      format: BookFormatType.M4B,
+      location: null,
+      formatPositions: {
+        EPUB: {
+          position: mockSavedPosition.position,
+          deviceName: 'Browser',
+          percentage: 0.42,
+          revision: '1',
+          updatedAt: mockSavedPosition.updatedAt.toISOString(),
+          formatId: 'epub',
+          chapter: { title: 'The Door', progression: 0.5 },
+          location: {
+            version: 1,
+            formatId: 'epub',
+            contentHash: 'old-hash',
+            mapFingerprint: 'old-map',
+            href: 'door.xhtml',
+            resourceProgression: 0.5,
+            basis: 'text',
+          },
+        },
+      },
+    };
+    repository.findOne.mockResolvedValueOnce(position);
+    locations.compatible.mockResolvedValue(null);
+    const result = await service.findByBookAndUser(position.bookId, position.userId);
+    expect(result.formatPositions?.EPUB).toMatchObject({
+      position: mockSavedPosition.position,
+      location: null,
+      chapter: null,
+    });
+    expect(position.formatPositions?.EPUB?.chapter).not.toBeNull();
   });
 });
